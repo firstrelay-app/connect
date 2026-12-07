@@ -12,7 +12,7 @@
 # encrypted (an install never wipes a box). Then it makes its own X25519 key in /run and, as a box, its own Ed25519 signing key (the
 # private halves never leave), asks the hub (POST /join) with both public halves
 # and shows the pairing code, worked out here as the hub does, and waits (POST /join/poll every POLL_S). The owner
-# approves that code in HQ; the bundle comes sealed to this key. Denied or lapsed (an hour), nothing installs.
+# approves that code; the bundle comes sealed to this key. Denied or lapsed (an hour), nothing installs.
 # It checks the bundle's MAC, opens it and runs its payload: a box's brings up the
 # tunnel and the release (its images pulled, its tree unpacked), then the release's own site-install.ts runs; the state
 # disk is a LUKS file, /var/lib/firstrelay-state.img, unless --disk names one. Done, a join tells the hub
@@ -168,7 +168,7 @@ status=$(post asked "{\"v\":1,\"county_id\":\"$county\",\"host\":\"${host:-machi
 id=$(sed -n 's/.*"id":"\([A-Za-z0-9_-]*\)".*/\1/p' "$RUN/asked")
 pairing=$(sed -n 's/.*"code":"\([0-9A-Z-]*\)".*/\1/p' "$RUN/asked")
 [ "$(joincode "$id" "$pub")" = "$pairing" ] || die "the hub's pairing code is not this machine's: stop, and tell the owner"
-printf '\n  Pairing code: %s\n\nWaiting for approval... the owner approves this code in FirstRelay HQ; unanswered, the ask lapses in an hour.\n' "$pairing"
+printf '\n  Pairing code: %s\n\nWaiting for approval... the owner approves this code; unanswered, the ask lapses in an hour.\n' "$pairing"
 while :; do
   status=$(post sealed "{\"v\":1,\"id\":\"$id\"}" /join/poll) || die "the hub at $HUB did not answer"
   case $status in

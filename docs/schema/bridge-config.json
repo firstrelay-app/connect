@@ -19,14 +19,6 @@
         },
         {
           "type": "string",
-          "const": "replay"
-        },
-        {
-          "type": "string",
-          "const": "preview"
-        },
-        {
-          "type": "string",
           "const": "prod"
         }
       ]

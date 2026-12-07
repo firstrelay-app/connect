@@ -9,7 +9,7 @@ The box's pager, `/etc/firstrelay/pager.json`. JSON Schema: [schema/pager-config
 
 | Field | Type | Required |
 | --- | --- | --- |
-| `fr_mode` | `"dev"` or `"replay"` or `"preview"` or `"prod"` | yes |
+| `fr_mode` | `"dev"` or `"prod"` | yes |
 | `files` | object | yes |
 | `files.county` | string | yes |
 | `files.state_dir` | string | yes |
@@ -60,7 +60,7 @@ The box's bridge, `/etc/firstrelay/bridge.json`, when the box serves call upload
 
 | Field | Type | Required |
 | --- | --- | --- |
-| `fr_mode` | `"dev"` or `"replay"` or `"preview"` or `"prod"` | yes |
+| `fr_mode` | `"dev"` or `"prod"` | yes |
 | `county_file` | string | yes |
 | `sources` | array of object or object | yes |
 | `sources[].id` | string matching `^[a-z0-9-]{1,40}$` | yes |

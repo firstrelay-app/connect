@@ -8,9 +8,10 @@ Using a coding agent? Point it at this repo and ask it to install FirstRelay: [A
 ## Feeds and boxes
 
 - **A box** listens to the county's paging channel (an SDR dongle, a line-in sound card, or trunk-recorder on the same
-  machine) and sends the page itself. A machine joins as a box unless told `--as feeder`.
-- **A feed** is a machine already running trunk-recorder or SDRTrunk that sends its audio to its county's box; FirstRelay
-  sets feeds up with you by hand.
+  machine) and sends the page itself. The join line below makes one.
+- **A feed** is a machine already running trunk-recorder or SDRTrunk that sends its audio to its county's box over a
+  WireGuard tunnel. FirstRelay sets feeds up with you by hand: install.sh takes `--as feeder`, but such an ask cannot
+  be approved yet.
 
 ## Before you start
 
@@ -36,7 +37,7 @@ each error means.
 
 Runs as root (it asks for `sudo`). On every machine: Debian packages from the system's own apt sources.
 
-- **A feed:** `openssl curl wireguard-tools socat jq`, and a WireGuard tunnel to its county's box.
+- **A feed** (by hand): the WireGuard config FirstRelay sends, as `/etc/wireguard/firstrelay.conf` (`wg-quick@firstrelay`).
 - **A box:** `openssl curl git openssh-client cryptsetup-bin clevis clevis-luks wireguard-tools e2fsprogs`, `docker.io`
   when Docker is missing, and Debian's `tang` on a site box. Then:
   - `/usr/local/lib/firstrelay`: the release's files; `/etc/firstrelay`: its config and keys (mode 600).

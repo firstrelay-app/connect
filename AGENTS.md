@@ -119,13 +119,13 @@ the machine's own keys, asks the hub to join and prints:
 ```text
   Pairing code: ABCD-EFGH
 
-Waiting for approval...
+Waiting for approval... the owner approves this code; unanswered, the ask lapses in an hour.
 ```
 
 ### 2.3 The pairing code goes to a person
 
-**Tell the person who asked you to install the pairing code, exactly as printed.** A person at FirstRelay approves it in
-HQ after matching it with what this machine asked; they have one hour, after which the ask lapses and nothing is
+**Tell the person who asked you to install the pairing code, exactly as printed.** A person at FirstRelay approves it
+after matching it with what this machine asked; they have one hour, after which the ask lapses and nothing is
 installed. If the person has not been in touch with FirstRelay, they email hello@firstrelay.app with the code. Keep the command
 running meanwhile. Approved, it prints `approved`, sets the box up (a few minutes: the release is about 500 MB) and ends:
 

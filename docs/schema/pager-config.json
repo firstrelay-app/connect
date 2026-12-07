@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pager config",
+  "type": "object",
+  "required": [
+    "fr_mode",
+    "files",
+    "box",
+    "listen"
+  ],
+  "properties": {
+    "fr_mode": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "dev"
+        },
+        {
+          "type": "string",
+          "const": "replay"
+        },
+        {
+          "type": "string",
+          "const": "preview"
+        },
+        {
+          "type": "string",
+          "const": "prod"
+        }
+      ]
+    },
+    "files": {
+      "type": "object",
+      "required": [
+        "county",
+        "state_dir",
+        "snapshot",
+        "keys"
+      ],
+      "properties": {
+        "county": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state_dir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "snapshot": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keys": {
+          "type": "string",
+          "minLength": 1
+        },
+        "box_key": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "snapshot_url": {
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "relays": {
+      "type": "object",
+      "required": [
+        "hub"
+      ],
+      "properties": {
+        "hub": {
+          "type": "string",
+          "pattern": "^https?://[^/]+/tone$"
+        },
+        "standby": {
+          "type": "string",
+          "pattern": "^https?://[^/]+/tone$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "box": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "listen": {
+      "type": "object",
+      "required": [
+        "host",
+        "drill",
+        "journal"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "drill": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "journal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "object",
+      "required": [
+        "pager"
+      ],
+      "properties": {
+        "pager": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "hub_outside": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "hub_healthz": {
+          "type": "string",
+          "pattern": "^https?://"
+        }
+      },
+      "additionalProperties": false
+    },
+    "decoder": {
+      "type": "object",
+      "required": [
+        "bin"
+      ],
+      "properties": {
+        "bin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio": {
+          "type": "object",
+          "required": [
+            "wav_file"
+          ],
+          "properties": {
+            "wav_file": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "feeds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "feed",
+              "receiver"
+            ],
+            "properties": {
+              "feed": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,32}$"
+              },
+              "receiver": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "alsa"
+                    ],
+                    "properties": {
+                      "alsa": {
+                        "type": "object",
+                        "required": [
+                          "device"
+                        ],
+                        "properties": {
+                          "device": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9:=,_.-]{0,63}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "sdr"
+                    ],
+                    "properties": {
+                      "sdr": {
+                        "type": "object",
+                        "required": [
+                          "freq_hz",
+                          "squelch"
+                        ],
+                        "properties": {
+                          "freq_hz": {
+                            "type": "integer",
+                            "minimum": 24000000,
+                            "maximum": 1766000000
+                          },
+                          "squelch": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000
+                          },
+                          "gain_db": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 50
+                          },
+                          "ppm": {
+                            "type": "integer",
+                            "minimum": -200,
+                            "maximum": 200
+                          },
+                          "device": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 15
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "simplestream"
+                    ],
+                    "properties": {
+                      "simplestream": {
+                        "type": "object",
+                        "required": [
+                          "host",
+                          "port",
+                          "from",
+                          "tg"
+                        ],
+                        "properties": {
+                          "host": {
+                            "type": "string",
+                            "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$"
+                          },
+                          "port": {
+                            "type": "integer",
+                            "minimum": 1024,
+                            "maximum": 65535
+                          },
+                          "from": {
+                            "type": "string",
+                            "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$"
+                          },
+                          "tg": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "rtp_opus"
+                    ],
+                    "properties": {
+                      "rtp_opus": {
+                        "type": "object",
+                        "required": [
+                          "host",
+                          "port",
+                          "from"
+                        ],
+                        "properties": {
+                          "host": {
+                            "type": "string",
+                            "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$"
+                          },
+                          "port": {
+                            "type": "integer",
+                            "minimum": 1024,
+                            "maximum": 65535
+                          },
+                          "from": {
+                            "type": "string",
+                            "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bridge config",
+  "type": "object",
+  "required": [
+    "fr_mode",
+    "county_file",
+    "sources",
+    "state_dir",
+    "box",
+    "keys_file"
+  ],
+  "properties": {
+    "fr_mode": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "dev"
+        },
+        {
+          "type": "string",
+          "const": "replay"
+        },
+        {
+          "type": "string",
+          "const": "preview"
+        },
+        {
+          "type": "string",
+          "const": "prod"
+        }
+      ]
+    },
+    "county_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "dir",
+              "captured_err_ms"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "cc_jsonl"
+                  },
+                  {
+                    "type": "string",
+                    "const": "clip_drop"
+                  },
+                  {
+                    "type": "string",
+                    "const": "scripted_details"
+                  },
+                  {
+                    "type": "string",
+                    "const": "ttd_drop"
+                  }
+                ]
+              },
+              "dir": {
+                "type": "string",
+                "minLength": 1
+              },
+              "captured_err_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600000
+              },
+              "map_file": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "feed",
+              "key_file",
+              "captured_err_ms"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              "kind": {
+                "type": "string",
+                "const": "call_upload"
+              },
+              "feed": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,32}$"
+              },
+              "key_file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "captured_err_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600000
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "state_dir": {
+      "type": "string",
+      "minLength": 1
+    },
+    "box": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "keys_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "device_key_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "listen": {
+      "type": "object",
+      "required": [
+        "host",
+        "port"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false
+    },
+    "county_key_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "call_upload": {
+      "type": "object",
+      "required": [
+        "host",
+        "port"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

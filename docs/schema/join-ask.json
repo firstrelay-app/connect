@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Join ask",
+  "type": "object",
+  "required": [
+    "v",
+    "county_id",
+    "host",
+    "role",
+    "gear",
+    "public_key"
+  ],
+  "properties": {
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "county_id": {
+      "type": "string",
+      "pattern": "^\\d{5}$"
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "box"
+        },
+        {
+          "type": "string",
+          "const": "feeder"
+        }
+      ]
+    },
+    "gear": {
+      "type": "object",
+      "required": [
+        "arch",
+        "pi",
+        "trunk_recorder",
+        "sdrtrunk",
+        "sound_cards",
+        "sdr_dongles"
+      ],
+      "properties": {
+        "arch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "amd64"
+            },
+            {
+              "type": "string",
+              "const": "arm64"
+            }
+          ]
+        },
+        "pi": {
+          "type": "boolean"
+        },
+        "lan": {
+          "type": "string",
+          "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$"
+        },
+        "trunk_recorder": {
+          "type": "boolean"
+        },
+        "sdrtrunk": {
+          "type": "boolean"
+        },
+        "sound_cards": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "sdr_dongles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      },
+      "additionalProperties": false
+    },
+    "public_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "box_spki": {
+      "type": "string",
+      "pattern": "^MCowBQYDK2VwAyEA[A-Za-z0-9_-]{43}$"
+    }
+  },
+  "additionalProperties": false
+}

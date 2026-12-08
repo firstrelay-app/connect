@@ -124,10 +124,6 @@
       },
       "additionalProperties": false
     },
-    "canary": {
-      "type": "boolean",
-      "const": false
-    },
     "decoder": {
       "type": "object",
       "required": [

@@ -29,7 +29,6 @@ The box's pager, `/etc/firstrelay/pager.json`. JSON Schema: [schema/pager-config
 | `status.pager` | string matching `^https?://` | yes |
 | `status.hub_outside` | string matching `^https?://` | no |
 | `status.hub_healthz` | string matching `^https?://` | no |
-| `canary` | `false` | no |
 | `decoder` | object | no |
 | `decoder.bin` | string | yes |
 | `decoder.audio` | object | no |

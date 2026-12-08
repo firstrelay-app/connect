@@ -83,7 +83,7 @@ dongles=$(cat /sys/bus/usb/devices/*/product 2>/dev/null | grep -Eci 'rtl28|airs
 [ "$cards" -le 99 ] || cards=99
 [ "$dongles" -le 99 ] || dongles=99
 lan=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-host=$(hostname | tr A-Z a-z | tr -c 'a-z0-9-' - | cut -c1-32)
+host=$(hostname | tr A-Z a-z | tr -c 'a-z0-9\n-' - | cut -c1-32)
 [ -n "$as" ] || as=box
 
 if [ -z "$county" ] && [ "$(printf '%s\n' "$COUNTIES" | grep -c .)" = 1 ]; then county=${COUNTIES%% *}; fi

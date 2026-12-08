@@ -4,20 +4,15 @@
   "type": "object",
   "required": [
     "v",
-    "county_id",
     "host",
     "role",
     "gear",
-    "public_key"
+    "wg_key"
   ],
   "properties": {
     "v": {
       "type": "number",
-      "const": 1
-    },
-    "county_id": {
-      "type": "string",
-      "pattern": "^\\d{5}$"
+      "const": 2
     },
     "host": {
       "type": "string",
@@ -84,7 +79,11 @@
       },
       "additionalProperties": false
     },
-    "public_key": {
+    "wg_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "seal_key": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$"
     },

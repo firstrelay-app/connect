@@ -3,44 +3,59 @@
 # too); curl is its only prerequisite (apt install curl):
 #   curl -fsSL <hub>/join | sh
 # It is published whole in github.com/firstrelay-app/connect, so these comments cite no internal decision numbers.
-# The hub serving it writes its address into HUB and the counties it takes into COUNTIES below (GET /join). It checks
-# the system first (Linux, its os-release, its architecture: none needs root, so a wrong machine is refused before any
-# password is asked), reruns itself through sudo when not root, looks at the machine (its architecture, a Pi,
-# trunk-recorder, SDRTrunk, sound cards, SDR dongles, its LAN address) for the owner to see, and joins as a box unless `--as feeder` says (a box may run
-# trunk-recorder beside FirstRelay). It asks one question, which county, only when the hub takes more than one
-# (`--county <fips>` answers it). It installs the packages the role needs and, for a box, refuses a state disk already
-# encrypted (an install never wipes a box). Then it makes its own X25519 key in /run and, as a box, its own Ed25519 signing key (the
-# private halves never leave), asks the hub (POST /join) with both public halves
-# and shows the pairing code, worked out here as the hub does, and waits (POST /join/poll every POLL_S). The owner
-# approves that code; the bundle comes sealed to this key. Denied or lapsed (an hour), nothing installs.
-# It checks the bundle's MAC, opens it and runs its payload: a box's brings up the
-# tunnel and the release (its images pulled, its tree unpacked), then the release's own site-install.ts runs; the state
-# disk is a LUKS file, /var/lib/firstrelay-state.img, unless --disk names one. Done, a join tells the hub
-# (POST /join/done). Everything the bundle held stays in /run and goes when this exits; site-install.ts keeps box.key.
+# The hub serving it writes its https address into HUB and its signing key's public half into HUB_SPKI below (GET /join).
+# It checks the system first (Linux, its os-release, its architecture: none needs root, so a wrong machine is refused
+# before any password is asked), reruns itself through sudo when not root, looks at the machine (its architecture, a Pi,
+# trunk-recorder, SDRTrunk, sound cards, SDR dongles, its LAN address) for the owner to see, and joins as a box unless
+# `--as feeder` says (a box may run trunk-recorder beside FirstRelay). It asks nothing. It installs the packages the
+# role needs and, for a box, refuses a state disk already encrypted (an install never wipes a box); the state disk is a
+# file, /var/lib/firstrelay-state.img, unless --disk names one. It makes the machine's own keys in /etc/firstrelay
+# (WireGuard, and as a box its Ed25519 signing key and the X25519 key its county keys come sealed to; no private half
+# ever leaves), and joins (POST /join) with their public halves. The hub answers at once with the machine's name and its
+# peer on the hub's intake network, signed with the hub's key: that signature is checked against HUB_SPKI before
+# anything is written, and the answer holds no secret and nothing to run. The tunnel comes up.
+# A box then installs over the tunnel: the hub's install plan, signed and checked the same way, names the fleet repo,
+# its release signers, the registry and the Tang its disk binds to. The channel's last release is taken only from a
+# commit the release signers signed; its images are pulled by digest through a proxy on this machine's loopback (Docker
+# trusts a loopback registry as it is: its config is never edited and it is never restarted), and its tree is unpacked.
+# The release's own installer then makes the encrypted state disk (its recovery key sealed to FirstRelay's offline key)
+# and installs the units. The machine waits in intake, paging nobody, until FirstRelay classifies it to its county.
 set -eu
-TREE=/usr/local/lib/firstrelay
+ETC=/etc/firstrelay
 RUN=/run/firstrelay
-POLL_S=5
+TREE=/usr/local/lib/firstrelay
 OS_RELEASE=/etc/os-release
-CROCKFORD=0123456789ABCDEFGHJKMNPQRSTVWXYZ
+# The intake listener's port and the loopback registry proxy's on the box.
+INTAKE_PORT=8784
+PROXY=127.0.0.1:58500
 
 HUB=''
-COUNTIES=''
+HUB_SPKI=''
 
 die() { echo "install: $*" >&2; exit 1; }
-usage() { die "usage: curl -fsSL <hub>/join | sh [-s -- [--as box|feeder] [--county <fips>] [--disk <disk or file>]]"; }
+usage() { die "usage: curl -fsSL <hub>/join | sh [-s -- [--as box|feeder] [--disk <disk or file>]]"; }
+
+# $1's bytes carry the hub's signature (base64 DER, in the headers file $2), checked against the key this script came with.
+signed() {
+  sig=$(tr -d '\r' < "$2" | sed -n 's/^[Xx]-[Ff][Rr]-[Jj][Oo][Ii][Nn]-[Ss][Ii][Gg]: *\([A-Za-z0-9+/=]*\)$/\1/p')
+  [ -n "$sig" ] || die "the hub's answer is unsigned: stop, and tell FirstRelay"
+  printf '%s' "$sig" | openssl base64 -d -A > "$RUN/sig.der"
+  { echo '-----BEGIN PUBLIC KEY-----'; printf '%s\n' "$HUB_SPKI" | fold -w 64; echo '-----END PUBLIC KEY-----'; } > "$RUN/hub.pem"
+  openssl dgst -sha256 -verify "$RUN/hub.pem" -signature "$RUN/sig.der" "$1" >/dev/null 2>&1 \
+    || die "the hub's answer does not carry the hub's signature: stop, and tell FirstRelay"
+}
 
 # Everything runs from main, so a download cut short runs nothing.
 main() {
-[ -n "$HUB" ] || die "this copy names no hub: run curl -fsSL <hub>/join | sh"
-disk=/var/lib/firstrelay-state.img as='' county=''
+[ -n "$HUB" ] && [ -n "$HUB_SPKI" ] || die "this copy names no hub: run curl -fsSL <hub>/join | sh"
+case $HUB in https://*) ;; *) die "the hub $HUB is not https: refused" ;; esac
+as='' disk=/var/lib/firstrelay-state.img
 for a in "$@"; do printf %s "$a" | grep -Eqx '[A-Za-z0-9/._-]+' || usage; done
 args="$*"
 while [ $# -gt 0 ]; do
   case $1 in
-    --disk) [ $# -ge 2 ] || usage; disk=$2; shift 2 ;;
     --as) [ $# -ge 2 ] && { [ "$2" = box ] || [ "$2" = feeder ]; } || usage; as=$2; shift 2 ;;
-    --county) [ $# -ge 2 ] || usage; county=$2; shift 2 ;;
+    --disk) [ $# -ge 2 ] || usage; disk=$2; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -70,10 +85,11 @@ if [ "$(id -u)" != 0 ]; then
   command -v sudo >/dev/null || die "run this as root"
   echo "FirstRelay installs as root: sudo may ask for this machine's password"
   # shellcheck disable=SC2086
-  exec sudo sh -c "curl -fsSL '$HUB/join' | sh -s -- $args"
+  exec sudo sh -c "curl -fsSL --proto =https '$HUB/join' | sh -s -- $args"
 fi
+[ ! -e "$ETC/joined.json" ] || die "this machine already joined ($ETC/joined.json): nothing was changed"
 
-# What the machine is: shown to the owner beside the pairing code.
+# What the machine is: shown to the owner on its intake row.
 pi=false tr=false sdrt=false
 grep -qs 'Raspberry Pi' /proc/device-tree/model && pi=true
 { command -v trunk-recorder || [ -d /etc/trunk-recorder ] || systemctl list-unit-files 'trunk-recorder*' | grep -q trunk-recorder; } >/dev/null 2>&1 && tr=true
@@ -83,25 +99,16 @@ dongles=$(cat /sys/bus/usb/devices/*/product 2>/dev/null | grep -Eci 'rtl28|airs
 [ "$cards" -le 99 ] || cards=99
 [ "$dongles" -le 99 ] || dongles=99
 lan=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-host=$(hostname | tr A-Z a-z | tr -c 'a-z0-9\n-' - | cut -c1-32)
+host=$(hostname | tr A-Z a-z | tr -c 'a-z0-9\n-' - | cut -c1-32 | sed 's/-*$//')
 [ -n "$as" ] || as=box
-
-if [ -z "$county" ] && [ "$(printf '%s\n' "$COUNTIES" | grep -c .)" = 1 ]; then county=${COUNTIES%% *}; fi
-if [ -z "$county" ]; then
-  echo "Which county will this $as serve?"
-  printf '%s\n' "$COUNTIES" | awk '{ fips = $1; $1 = ""; printf "  %d)%s (%s)\n", NR, $0, fips }'
-  printf 'Its number: '
-  read -r pick < /dev/tty || die "no answer"
-  case $pick in '' | *[!0-9]*) die "$pick is no number from the list" ;; esac
-  county=$(printf '%s\n' "$COUNTIES" | sed -n "${pick}p" | cut -d' ' -f1)
-fi
-printf '%s\n' "$COUNTIES" | cut -d' ' -f1 | grep -qx "$county" || die "this hub takes no county $county"
 
 echo "installing the packages a $as needs"
 export DEBIAN_FRONTEND=noninteractive
+packages='openssl curl wireguard-tools'
 if [ "$as" = box ]; then
-  # openssh-client: the updater checks each fleet commit's signature with ssh-keygen.
-  packages='openssl curl git openssh-client cryptsetup-bin clevis clevis-luks wireguard-tools e2fsprogs'
+  # git and openssh-client: the release is taken only from a commit the release signers signed (ssh signatures); jq
+  # reads the hub's plan; cryptsetup, clevis and e2fsprogs make the encrypted state disk.
+  packages="$packages jq git openssh-client cryptsetup-bin clevis clevis-luks e2fsprogs"
   command -v docker >/dev/null || packages="$packages docker.io"
   # A TPM unlocks the state disk through systemd-cryptenroll, which loads these.
   # Debian 13 renamed them for 64-bit time (t64).
@@ -109,14 +116,13 @@ if [ "$as" = box ]; then
     if [ "$base" = 12 ]; then packages="$packages libtss2-esys-3.0.2-0 libtss2-rc0 libtss2-mu0 libtss2-tctildr0 libtss2-tcti-device0"
     else packages="$packages libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 libtss2-tctildr0t64 libtss2-tcti-device0t64"; fi
   fi
-else
-  packages='openssl curl wireguard-tools socat jq'
 fi
 apt-get -o Acquire::Retries=3 update -qq || die "apt-get update failed (check the machine's network and apt sources)"
 # shellcheck disable=SC2086
 apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends $packages >/dev/null || die "apt-get install $packages failed"
 if [ "$as" = box ]; then
-  systemctl enable -q --now docker.service
+  # Started when it is not running; a Docker already running is never restarted.
+  systemctl is-active -q docker.service || systemctl enable -q --now docker.service
   if [ ! -e "$disk" ]; then
     case $disk in /dev/*) die "$disk does not exist" ;; esac
     truncate -s 4G "$disk"
@@ -124,78 +130,103 @@ if [ "$as" = box ]; then
   if cryptsetup isLuks "$disk"; then die "$disk is already encrypted: an install never wipes a box"; fi
 fi
 
-mkdir -p -m 700 "$RUN"
-trap 'rm -rf "$RUN"' EXIT
-hex() { od -An -v -tx1 | tr -d ' \n'; }
+umask 077
+# $ETC is 755, each secret in it 600: the pager runs as its own user in a container mounting $ETC, so it must traverse it.
+mkdir -p "$RUN"
+install -d -m 755 "$ETC"
+# The proxy's units exist only once the plan is taken; under `set -e` a failed stop here would end the shell with its own
+# status, in place of the one the install exits with, and leave $RUN behind.
+trap 'systemctl stop -q fr-install-registry.socket fr-install-registry.service 2>/dev/null || :; rm -rf "$RUN"' EXIT
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-post() { curl -sS -o "$RUN/$1" -w '%{http_code}' -X POST -H 'content-type: application/json' --data "$2" "$HUB$3"; }
-# A join's pairing code: 40 bits of SHA-256 over its id and public key, eight Crockford letters.
-joincode() {
-  n=$((0x$(printf 'firstrelay join code\n%s\n%s' "$1" "$2" | openssl dgst -sha256 -r | cut -c1-10))) out='' i=0
-  while [ $i -lt 8 ]; do out=$(printf %s "$CROCKFORD" | cut -c$((n % 32 + 1)))$out n=$((n / 32)) i=$((i + 1)); done
-  echo "$(printf %s "$out" | cut -c1-4)-$(printf %s "$out" | cut -c5-8)"
-}
-# The X25519 secret $RUN/join.key shares with the one-time key whose public half heads $RUN/sealed, in hex.
-shared() {
-  printf '\060\052\060\005\006\003\053\145\156\003\041\000' > "$RUN/peer.der"
-  head -c 32 "$RUN/sealed" >> "$RUN/peer.der"
-  openssl pkeyutl -derive -inkey "$RUN/join.key" -peerkey "$RUN/peer.der" -peerform DER | hex
-}
-# $RUN/sealed opened into $RUN/payload.sh under the keys key() derives, $1 bytes of head before its IV: its MAC is
-# checked before anything is decrypted.
-unseal() {
-  n=$(wc -c < "$RUN/sealed")
-  [ "$n" -ge $(($1 + 48)) ] || die "the hub's answer is no sealed bundle"
-  head -c $((n - 32)) "$RUN/sealed" > "$RUN/body"
-  [ "$(openssl dgst -sha256 -mac HMAC -macopt "hexkey:$(key mac)" -r < "$RUN/body" | cut -c1-64)" = "$(tail -c 32 "$RUN/sealed" | hex)" ] || die "the bundle does not open here"
-  iv=$(tail -c +$(($1 + 1)) "$RUN/body" | head -c 16 | hex)
-  tail -c +$(($1 + 17)) "$RUN/body" | openssl enc -d -aes-256-ctr -K "$(key enc)" -iv "$iv" > "$RUN/payload.sh"
-}
-
-openssl genpkey -algorithm X25519 -out "$RUN/join.key"
-pub=$(openssl pkey -in "$RUN/join.key" -pubout -outform DER | tail -c 32 | b64url)
-# A box signs with its own key: its PKCS#8 DER in base64url, the public half's SPKI asked with.
-spki=''
+wg genkey > "$ETC/wg.key"
+wg_key=$(wg pubkey < "$ETC/wg.key" | tr '+/' '-_' | tr -d '=')
+keys=''
 if [ "$as" = box ]; then
+  # Its signing key (PKCS#8 DER, base64url), and the X25519 key its county keys come sealed to once it is classified.
   openssl genpkey -algorithm ED25519 -outform DER -out "$RUN/box.der"
-  { b64url < "$RUN/box.der"; echo; } > "$RUN/box.key"
-  spki=",\"box_spki\":\"$(openssl pkey -inform DER -in "$RUN/box.der" -pubout -outform DER | b64url)\""
-  rm -f "$RUN/box.der"
+  { b64url < "$RUN/box.der"; echo; } > "$ETC/box.key"
+  spki=$(openssl pkey -inform DER -in "$RUN/box.der" -pubout -outform DER | b64url)
+  openssl genpkey -algorithm X25519 -out "$ETC/join.key"
+  seal=$(openssl pkey -in "$ETC/join.key" -pubout -outform DER | tail -c 32 | b64url)
+  keys=",\"seal_key\":\"$seal\",\"box_spki\":\"$spki\""
 fi
 gear="{\"arch\":\"$arch\",\"pi\":$pi${lan:+,\"lan\":\"$lan\"},\"trunk_recorder\":$tr,\"sdrtrunk\":$sdrt,\"sound_cards\":$cards,\"sdr_dongles\":$dongles}"
-status=$(post asked "{\"v\":1,\"county_id\":\"$county\",\"host\":\"${host:-machine}\",\"role\":\"$as\",\"gear\":$gear,\"public_key\":\"$pub\"$spki}" /join) || die "the hub at $HUB did not answer"
-[ "$status" = 200 ] || die "the hub refused the ask ($status): $(cat "$RUN/asked")"
-id=$(sed -n 's/.*"id":"\([A-Za-z0-9_-]*\)".*/\1/p' "$RUN/asked")
-pairing=$(sed -n 's/.*"code":"\([0-9A-Z-]*\)".*/\1/p' "$RUN/asked")
-[ "$(joincode "$id" "$pub")" = "$pairing" ] || die "the hub's pairing code is not this machine's: stop, and tell the owner"
-printf '\n  Pairing code: %s\n\nWaiting for approval... the owner approves this code; unanswered, the ask lapses in an hour.\n' "$pairing"
-while :; do
-  status=$(post sealed "{\"v\":1,\"id\":\"$id\"}" /join/poll) || die "the hub at $HUB did not answer"
-  case $status in
-    202) sleep "$POLL_S" ;;
-    429) sleep 60 ;;
-    200) break ;;
-    410) die "the owner denied this ask: nothing was installed" ;;
-    404) die "the ask lapsed unanswered: nothing was installed; run this again to ask anew" ;;
-    *) die "the hub answered $status" ;;
-  esac
-done
-echo "approved"
-# The bundle's keys: each SHA-256 of its label line and the secret shared with its one-time key.
-secret=$(shared)
-key() { printf 'firstrelay join %s\n%s' "$1" "$secret" | openssl dgst -sha256 -r | cut -c1-64; }
-unseal 32
+status=$(curl -sS --proto =https -D "$RUN/headers" -o "$RUN/bundle.json" -w '%{http_code}' -X POST -H 'content-type: application/json' \
+  --data "{\"v\":2,\"host\":\"${host:-machine}\",\"role\":\"$as\",\"gear\":$gear,\"wg_key\":\"$wg_key\"$keys}" "$HUB/join") || die "the hub at $HUB did not answer"
+case $status in
+  200) ;;
+  409) die "these keys already joined: nothing was changed" ;;
+  429) die "the hub takes no more joins from here for now: run this again in $(sed -n 's/.*"retry_after_s":\([0-9]*\).*/\1/p' "$RUN/bundle.json") seconds" ;;
+  *) die "the hub refused the join ($status): $(cat "$RUN/bundle.json")" ;;
+esac
+signed "$RUN/bundle.json" "$RUN/headers"
+# Each field taken only in exactly the shape it must have.
+field() { sed -n "s/.*$1.*/\\1/p" "$RUN/bundle.json" | grep -Ex "$2" || die "the hub's answer has no $3"; }
+source=$(field '"source":"\([^"]*\)"' '[a-z0-9-]{1,32}' source)
+address=$(field '"role":"[a-z]*","address":"\([^"]*\)"' '10\.10\.[0-9]{1,3}\.[0-9]{1,3}' address)
+hub_address=$(field '"hub":{"address":"\([^"]*\)"' '10\.10\.[0-9]{1,3}\.[0-9]{1,3}' 'hub address')
+hub_key=$(field '"wg_key":"\([^"]*\)"' '[A-Za-z0-9_-]{43}' 'hub key' | tr -- '-_' '+/')
+endpoint=$(field '"endpoint":"\([^"]*\)"' '[A-Za-z0-9.-]+:[0-9]{1,5}' endpoint)
+
+echo "joined as $source: bringing up the tunnel"
+{
+  printf '[Interface]\nPrivateKey = %s\nAddress = %s/32\n\n' "$(cat "$ETC/wg.key")" "$address"
+  printf '[Peer]\nPublicKey = %s=\nEndpoint = %s\nAllowedIPs = %s/32\nPersistentKeepalive = 25\n' "$hub_key" "$endpoint" "$hub_address"
+} > /etc/wireguard/fr-intake.conf
+cp "$RUN/bundle.json" "$ETC/joined.json"
+systemctl enable -q --now wg-quick@fr-intake.service || die "the intake tunnel did not come up (systemctl status wg-quick@fr-intake)"
 
 if [ "$as" = box ]; then
-  echo "bringing up the tunnel and the release"
-  sh "$RUN/payload.sh"
+  intake="http://$hub_address:$INTAKE_PORT"
+  echo "reading the install plan over the tunnel"
+  curl -sS -f -m 10 --retry 30 --retry-delay 2 --retry-all-errors -D "$RUN/plan.headers" -o "$RUN/plan.json" "$intake/box/plan" \
+    || die "the hub's install plan never came over the tunnel ($intake/box/plan)"
+  signed "$RUN/plan.json" "$RUN/plan.headers"
+  plan() { jq -er "$1" "$RUN/plan.json" | grep -Ex "$2" || die "the hub's install plan has no $1"; }
+  registry=$(plan .registry '[a-z0-9.-]+(:[0-9]{1,5})?')
+  url=$(plan .fleet.url '(git://|/)[A-Za-z0-9./:_-]+')
+  branch=$(plan .fleet.branch '[A-Za-z0-9._/-]+')
+  channel=$(plan .fleet.channel 'everyone|test_phones')
+  jq -er .allowed_signers "$RUN/plan.json" > "$RUN/allowed_signers" || die "the hub's install plan has no release signers"
+
+  # The channel's last release, from a commit the release signers signed.
+  echo "taking the $channel release"
+  git clone -q --branch "$branch" "$url" "$RUN/fleet" || die "the fleet repo $url did not clone"
+  commit=$(git -C "$RUN/fleet" log -1 --format=%H -- "pointers/$channel.json")
+  [ -n "$commit" ] || die "the $channel channel runs no release yet: run this again once FirstRelay ships one"
+  git -C "$RUN/fleet" -c gpg.format=ssh -c "gpg.ssh.allowedSignersFile=$RUN/allowed_signers" verify-commit "$commit" >/dev/null 2>&1 \
+    || die "the $channel release's commit $commit is not signed by a release signer: stop, and tell FirstRelay"
+  git -C "$RUN/fleet" show "$commit:pointers/$channel.json" > "$RUN/pointer.json"
+  # Each image by digest, the fleet's registry swapped for the loopback proxy to the hub's.
+  image() {
+    ref=$(jq -er ".images.$1" "$RUN/pointer.json" | grep -Ex '[A-Za-z0-9./:_-]+@sha256:[0-9a-f]{64}') || die "the release names no $1 image"
+    case $ref in "$registry"/*) ref="$PROXY/${ref#"$registry"/}" ;; esac
+    echo "$ref"
+  }
+  pager=$(image pager)
+  bridge=$(image bridge)
+  for ref in "$pager" "$bridge"; do
+    docker image inspect "$ref" >/dev/null 2>&1 && continue
+    if ! systemctl is-active -q fr-install-registry.socket; then
+      systemd-run -q --unit fr-install-registry --socket-property=ListenStream=$PROXY /usr/lib/systemd/systemd-socket-proxyd "$hub_address:5000" \
+        || die "the registry proxy on $PROXY did not start (is something else listening there?)"
+    fi
+    docker pull -q "$ref" >/dev/null || die "the release's image $ref did not pull"
+  done
+  # The box's own proxy takes the port from here on.
+  systemctl stop -q fr-install-registry.socket fr-install-registry.service 2>/dev/null || true
+  # Its tree and Node, copied out of the pager's image.
+  c=$(docker create "$pager")
+  rm -rf "$TREE.new"
+  docker cp "$c:/srv/firstrelay" "$TREE.new"
+  docker cp "$c:/usr/local/bin/node" "$TREE.new/node"
+  docker rm "$c" >/dev/null
+  rm -rf "$TREE"
+  mv "$TREE.new" "$TREE"
+  cp "$RUN/plan.json" "$ETC/plan.json"
   echo "installing the box"
-  "$TREE/node" "$TREE/apps/host/src/site-install.ts" "$RUN/bundle.json" "$disk"
-else
-  sh "$RUN/payload.sh"
+  "$TREE/node" "$TREE/apps/host/src/site-install.ts" "$disk" "$HUB_SPKI"
 fi
-if [ "$(post done "{\"v\":1,\"id\":\"$id\"}" /join/done)" != 204 ]; then
-  die "installed, but the hub did not take this machine's done (the owner's #status will not say it joined)"
-fi
+printf '\n  Joined as %s.\n\nThis %s waits in intake: it pages nobody until FirstRelay classifies it to its county.\n' "$source" "$as"
 }
 main "$@"

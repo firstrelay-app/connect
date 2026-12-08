@@ -91,8 +91,7 @@ What install.sh posts to the hub (`POST /join`): every field it sends about this
 
 | Field | Type | Required |
 | --- | --- | --- |
-| `v` | `1` | yes |
-| `county_id` | string matching `^\d{5}$` | yes |
+| `v` | `2` | yes |
 | `host` | string matching `^[a-z0-9-]{1,32}$` | yes |
 | `role` | `"box"` or `"feeder"` | yes |
 | `gear` | object | yes |
@@ -103,5 +102,6 @@ What install.sh posts to the hub (`POST /join`): every field it sends about this
 | `gear.sdrtrunk` | boolean | yes |
 | `gear.sound_cards` | integer (≥ 0, ≤ 99) | yes |
 | `gear.sdr_dongles` | integer (≥ 0, ≤ 99) | yes |
-| `public_key` | string matching `^[A-Za-z0-9_-]{43}$` | yes |
+| `wg_key` | string matching `^[A-Za-z0-9_-]{43}$` | yes |
+| `seal_key` | string matching `^[A-Za-z0-9_-]{43}$` | no |
 | `box_spki` | string matching `^MCowBQYDK2VwAyEA[A-Za-z0-9_-]{43}$` | no |

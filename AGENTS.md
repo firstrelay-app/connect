@@ -11,11 +11,11 @@ join a county as its **box**: it hears the paging channel, decodes the dispatch 
 
 ## Never
 
-- Never paste, print, upload or commit anything under `/etc/firstrelay`, `/etc/wireguard` or `/run/firstrelay`, a key, a
-  pairing bundle, or the recovery key. Nothing in this install needs you to read them.
+- Never paste, print, upload or commit anything under `/etc/firstrelay`, `/etc/wireguard` or `/run/firstrelay`, a key, or the
+  recovery key. Nothing in this install needs you to read them.
 - Never put call audio, dispatch text, unit IDs, addresses or anyone's name in an issue, a chat or an email.
-- Never pass `--disk` a disk that holds data: install.sh encrypts it. Leave `--disk` out (a 4 GB file is used).
-- Never edit install.sh, the units or `/etc/firstrelay` by hand, and never rerun the install on a box that finished: ask for help.
+- Never edit install.sh, the units or `/etc/firstrelay` by hand (section 4's one command edits trunk-recorder's config for
+  you), and never rerun the install on a box that finished: ask for help.
 - Never `curl | sh` a copy of install.sh from anywhere but the hub (`https://app.firstrelay.app/join`): this repo's copy names no hub and refuses to run.
 
 ## 1. Prerequisites
@@ -60,7 +60,7 @@ Expect a path ending in `/curl`. If not: run `sudo apt-get install -y curl`.
 curl -fsS -o /dev/null -w '%{http_code}\n' https://app.firstrelay.app/healthz
 ```
 
-Expect `200`. If not: the machine's network, DNS or proxy: the box reaches the hub over HTTPS and WireGuard (UDP), outbound only.
+Expect `200`. If not: the machine's network, DNS or proxy: the box reaches the hub over HTTPS and WireGuard (UDP 51821), outbound only.
 
 ### 1.6 The packages install from apt
 
@@ -86,10 +86,9 @@ df --output=avail -BG /var/lib | tail -1 | tr -dc '0-9'
 
 Expect a number of gigabytes, 6 or more. If not: free space on /var/lib: the state disk takes 4 GB and the release about 1.5 GB.
 
-Also needed, which no command checks for you: the county's five-digit FIPS code, from the person who asked you to install
-(Lowndes County, Mississippi is `28087`); `sudo` on this machine (a person may have to type its password); and the radio
-audio: an SDR dongle, a sound card fed the scanner's audio, or trunk-recorder on this machine (it can stay: the box runs
-beside it).
+Also needed, which no command checks for you: `sudo` on this machine (a person may have to type its password), and the
+radio audio: an SDR dongle, a sound card fed the scanner's audio, or trunk-recorder on this machine (it can stay: the box
+runs beside it). No county code: FirstRelay names the county when it classifies the box.
 
 ## 2. Install
 
@@ -100,40 +99,27 @@ id -u; sudo -n true 2>/dev/null && echo sudo-ok
 ```
 
 `0` (root) or `sudo-ok`: you run 2.2. Anything else: sudo wants a password, which you must never ask for or type.
-Ask the person to run the 2.2 line in their own terminal and to tell you the pairing code and the last line it prints;
-you do every other step.
+Ask the person to run the 2.2 line in their own terminal and to tell you the last lines it prints; you do every other step.
 
 ### 2.2 The install line
 
-Put the county's FIPS code in place of `<fips>` and run it as written:
+Run it as written:
 
 ```sh
-curl -fsSL https://app.firstrelay.app/join | sh -s -- --as box --county <fips>
+curl -fsSL https://app.firstrelay.app/join | sh -s -- --as box
 ```
 
-`--as box` and `--county` make it ask nothing, so it runs unattended (without `--county` it asks on the terminal
-which county, when the hub takes more than one). It runs up to an hour: if your tool ends commands sooner, run the same
-line with ` > firstrelay-install.log 2>&1 &` after it and read that file. It installs the packages (it says which), makes
-the machine's own keys, asks the hub to join and prints:
+It asks nothing, so it runs unattended. It runs up to an hour: if your tool ends commands sooner, run the same line with
+` > firstrelay-install.log 2>&1 &` after it and read that file. It installs the packages (it says which), makes the
+machine's own keys, joins the hub at once, sets the box up (a few minutes: the release is about 500 MB) and ends:
 
 ```text
-  Pairing code: ABCD-EFGH
+  Joined as <box name>.
 
-Waiting for approval... the owner approves this code; unanswered, the ask lapses in an hour.
+This box waits in intake: it pages nobody until FirstRelay classifies it to its county.
 ```
 
-### 2.3 The pairing code goes to a person
-
-**Tell the person who asked you to install the pairing code, exactly as printed.** A person at FirstRelay approves it
-after matching it with what this machine asked; they have one hour, after which the ask lapses and nothing is
-installed. If the person has not been in touch with FirstRelay, they email hello@firstrelay.app with the code. Keep the command
-running meanwhile. Approved, it prints `approved`, sets the box up (a few minutes: the release is about 500 MB) and ends:
-
-```text
-done: <box name> is on Status
-```
-
-Exit status 0 with that last line is a finished install. Anything else: Troubleshooting.
+Exit status 0 with those lines is a finished install. Anything else: Troubleshooting.
 
 ## 3. Verify
 
@@ -142,18 +128,18 @@ Run each; every one must print what it expects.
 ### 3.1 Its units run
 
 ```sh
-systemctl is-active firstrelay-state.service firstrelay-pager.service firstrelay-update.timer
+systemctl is-active wg-quick@fr-intake.service firstrelay-state.service firstrelay-registry.socket firstrelay-update.timer
 ```
 
-Expect `active` three times.
+Expect `active` four times.
 
-### 3.2 The pager runs
+### 3.2 The pager waits for FirstRelay
 
 ```sh
-sudo docker ps --format '{{.Names}}' | grep -x firstrelay-pager
+systemctl is-enabled firstrelay-pager.service
 ```
 
-Expect `firstrelay-pager`.
+Expect `enabled` (it starts by itself once FirstRelay classifies the box).
 
 ### 3.3 Its state disk is encrypted
 
@@ -166,15 +152,51 @@ Expect `/dev/mapper/firstrelay-state`.
 ### 3.4 Its tunnel to the hub is up
 
 ```sh
-sudo wg show wg0 latest-handshakes | awk '$2 > 0' | wc -l
+sudo wg show fr-intake latest-handshakes | awk '$2 > 0' | wc -l
 ```
 
 Expect a number of 1 or more (peers it has shaken hands with).
 
-Then tell the person it is done. FirstRelay sends a test page to their phone to prove the whole path; that page reaching
-the phone is the real check.
+### 3.5 The hub answers over the tunnel
 
-## 4. Update and roll back
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' http://10.10.0.1:8784/box/plan
+```
+
+Expect `200`.
+
+Then tell the person the box is installed and waiting, with its name: a person at FirstRelay checks what it hears and
+classifies it to its county. If they have not been in touch with FirstRelay, they email hello@firstrelay.app with the box name.
+Nothing pages until then, and nothing on this machine needs doing meanwhile.
+
+## 4. After FirstRelay classifies it
+
+Within a minute of FirstRelay classifying the box, it takes its county's keys and starts its pager by itself. Check:
+
+```sh
+systemctl is-active firstrelay-pager.service
+```
+
+Expect `active`. `inactive`: FirstRelay has not classified it yet; check again later.
+
+**Only on a machine running trunk-recorder:** the box hears the county's paging talkgroup from trunk-recorder, which must
+stream it to the box. Find trunk-recorder's `config.json` (the file its `--config` names, else the `config.json` in
+the folder it runs from) and run this, its full path in place of `<the full path of trunk-recorder's config.json>`:
+
+```sh
+sudo env -C /usr/local/lib/firstrelay ./node tools/box-feed.ts merge <the full path of trunk-recorder's config.json>
+```
+
+It reads the box's pager config (`/etc/firstrelay/pager.json`, which you never print), turns trunk-recorder's audio streaming on and
+adds one stream of that talkgroup to the box on this machine (`127.0.0.1`); every other setting stays, and the file as
+it was is kept beside it as `config.json.bak`. It prints that the file now streams the talkgroup, or that it already did.
+Then restart trunk-recorder the way it runs here (`sudo systemctl restart trunk-recorder` for its systemd unit). Its call
+uploads to FirstRelay are not set up yet: add nothing else to its config.
+
+Then tell the person: FirstRelay sends a test page to their phone to prove the whole path; that page reaching the phone
+is the real check.
+
+## 5. Update and roll back
 
 Updates are automatic: `firstrelay-update.timer` takes each signed release, tests it with a synthetic tone, and puts the
 one before back by itself within 60 s if that test fails. Nothing to run. To see the last update:
@@ -187,7 +209,7 @@ It prints one JSON line: `"kind":"current"` (up to date), `"updated"`, `"deferre
 retries), `"reverted"` (the new release failed its test; the old one runs) or `"refused"` (an unsigned release, never run).
 Rolling the whole fleet back is FirstRelay's, not this machine's: email hello@firstrelay.app.
 
-## 5. Troubleshooting
+## 6. Troubleshooting
 
 install.sh stops with one line on stderr starting `install:`. Every one it can print, what it means, and what to do:
 
@@ -195,39 +217,37 @@ install.sh stops with one line on stderr starting `install:`. Every one it can p
 | --- | --- | --- |
 | `usage: …` | An argument it does not take, or one with a character outside letters, digits and `/._-` | Run the 2.2 line as written. |
 | `this copy names no hub` | You ran this repo's install.sh | Run the 2.2 line: the hub serves the copy that names it. |
+| `the hub … is not https: refused` | A copy naming a hub over plain HTTP | Run the 2.2 line as written. |
 | `run this as root` | Not root and no sudo | 2.1. |
-| `FirstRelay's radio box runs on Linux … This is a Mac …` or `… This machine runs …` | Not a Linux computer; nothing was asked or installed | Run the 2.2 line on the Linux computer the scanner plugs into. |
+| `FirstRelay's radio box runs on Linux … This is a Mac …` or `… This machine runs …` | Not a Linux computer; nothing was installed | Run the 2.2 line on the Linux computer the scanner plugs into. |
 | `this machine runs …; FirstRelay installs on …` | An unsupported system | Check 1.1. |
 | `this machine is …; FirstRelay runs on amd64 or arm64` | An unsupported processor | Check 1.2. |
-| `no answer` or `… is no number from the list` | It asked which county and got no usable answer | Pass `--county <fips>`. |
-| `this hub takes no county <fips>` | The hub does not take that county yet | Stop and tell the person: FirstRelay opens the county first. |
+| `this machine already joined …` or `these keys already joined` | This machine was installed before; nothing was changed | Run section 3; if a check fails, email hello@firstrelay.app. |
 | `apt-get update failed` | apt cannot reach its sources | Fix the network or the apt sources; run again. |
 | `apt-get install … failed` | A package was not found or would not install | Check 1.6, then run the same line again. |
-| `… does not exist` | `--disk` named a device that is not there | Leave `--disk` out. |
 | `… is already encrypted: an install never wipes a box` | This machine was installed before | Stop: email hello@firstrelay.app. |
 | `the hub at … did not answer` | The network dropped mid-install | Check 1.5, then run again. |
-| `the hub refused the ask (…)` | `400`: a malformed ask; `429`: too many asks from this address (wait an hour); `503`: the county has twenty asks waiting | Wait, or email hello@firstrelay.app with the number. |
-| `the hub's pairing code is not this machine's` | Something altered the hub's answer | Stop at once and email hello@firstrelay.app. |
-| `the owner denied this ask` | FirstRelay refused this machine | Nothing was installed. Ask the person why before running again. |
-| `the ask lapsed unanswered` | Nobody approved it within the hour | Nothing was installed. Run the same line again for a new code. |
-| `the hub answered …` | An answer the script does not know | Email hello@firstrelay.app with the number. |
-| `the hub's answer is no sealed bundle` or `the bundle does not open here` | The approval did not match this machine's key | Stop: email hello@firstrelay.app. |
-| `installed, but the hub did not take this machine's done` | The box is installed; only the last report failed | Run section 3, then tell the person. |
+| `the hub takes no more joins from here for now …` | Too many joins from this address | Wait the seconds it names, then run again. |
+| `the hub refused the join (…)` | An answer the script does not take | Email hello@firstrelay.app with the number. |
+| `the hub's answer is unsigned …`, `… does not carry the hub's signature …` or `the hub's answer has no …` | Something altered the hub's answer | Stop at once and email hello@firstrelay.app. |
+| `the intake tunnel did not come up …` | WireGuard would not start | Check 1.5 (UDP 51821 outbound), then email hello@firstrelay.app with what `systemctl status wg-quick@fr-intake` prints. |
+| Any other `install: …` line | A step after the join failed | Email hello@firstrelay.app with that line. |
 
 Also seen: `Failed to enable unit: Unit file docker.service does not exist` means Docker came from snap (check 1.7).
-After an install, `sudo journalctl -u firstrelay-pager.service -n 50 -o cat` shows the pager's own lines (numbers and
-words, no call content); quote those when asking for help.
+Once it is classified, `sudo journalctl -u firstrelay-pager.service -n 50 -o cat` shows the pager's own lines (numbers
+and words, no call content); quote those when asking for help. Section 4's command prints `box-feed: …` when it cannot
+merge, and changes nothing.
 
-## 6. Remove
+## 7. Remove
 
 Ask the person to have FirstRelay revoke the machine first (email hello@firstrelay.app), then run:
 
 ```sh
 # A box:
-sudo systemctl disable --now firstrelay-state.service firstrelay-pager.service firstrelay-bridge.service firstrelay-update.service firstrelay-update.timer firstrelay-tang.socket wg-quick@wg0 wg-quick@wg1
+sudo systemctl disable --now firstrelay-state.service firstrelay-registry.socket firstrelay-registry.service firstrelay-pager.service firstrelay-bridge.service firstrelay-update.service firstrelay-update.timer firstrelay-tang.socket wg-quick@fr-intake
 sudo docker rm -f firstrelay-pager firstrelay-bridge
-sudo rm -rf /usr/local/lib/firstrelay /etc/firstrelay /var/lib/firstrelay /var/lib/firstrelay-state.img /etc/wireguard/wg0.conf /etc/wireguard/wg1.conf
-sudo rm -f /etc/systemd/system/firstrelay-state.service /etc/systemd/system/firstrelay-pager.service /etc/systemd/system/firstrelay-bridge.service /etc/systemd/system/firstrelay-update.service /etc/systemd/system/firstrelay-update.timer /etc/systemd/system/firstrelay-tang.socket /etc/systemd/system/firstrelay-tang@.service /etc/systemd/system/wg-quick@wg0.service.d/firstrelay.conf
+sudo rm -rf /usr/local/lib/firstrelay /etc/firstrelay /var/lib/firstrelay /var/lib/firstrelay-state.img /etc/wireguard/fr-intake.conf
+sudo rm -f /etc/systemd/system/firstrelay-state.service /etc/systemd/system/firstrelay-registry.socket /etc/systemd/system/firstrelay-registry.service /etc/systemd/system/firstrelay-pager.service /etc/systemd/system/firstrelay-bridge.service /etc/systemd/system/firstrelay-update.service /etc/systemd/system/firstrelay-update.timer /etc/systemd/system/firstrelay-tang.socket /etc/systemd/system/firstrelay-tang@.service /etc/systemd/system/[object Object]
 sudo sed -i '/^firstrelay-state /d' /etc/crypttab
 sudo systemctl daemon-reload
 # A feed:
@@ -236,7 +256,7 @@ sudo systemctl disable --now wg-quick@firstrelay && sudo rm /etc/wireguard/first
 
 The packages stay; `sudo apt remove` the ones nobody wants.
 
-## 7. Help
+## 8. Help
 
 Email hello@firstrelay.app with: the step, the command, the last 20 lines it printed, and what checks 1.1 and 1.2 print.
 Never send keys, audio or call details (see Never).

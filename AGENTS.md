@@ -87,8 +87,9 @@ df --output=avail -BG /var/lib | tail -1 | tr -dc '0-9'
 Expect a number of gigabytes, 6 or more. If not: free space on /var/lib: the state disk takes 4 GB and the release about 1.5 GB.
 
 Also needed, which no command checks for you: `sudo` on this machine (a person may have to type its password), and the
-radio audio: an SDR dongle, a sound card fed the scanner's audio, or trunk-recorder on this machine (it can stay: the box
-runs beside it). No county code: FirstRelay names the county when it classifies the box.
+radio: an RTL-SDR stick plugged straight into the machine (the install tunes it), a sound card fed the scanner's audio, or
+trunk-recorder on this machine (it can stay: the box runs beside it). No county code: FirstRelay names the county when it
+classifies the box.
 
 ## 2. Install
 
@@ -111,7 +112,9 @@ curl -fsSL https://app.firstrelay.app/join | sh -s -- --as box
 
 It asks nothing, so it runs unattended. It runs up to an hour: if your tool ends commands sooner, run the same line with
 ` > firstrelay-install.log 2>&1 &` after it and read that file. It installs the packages (it says which), makes the
-machine's own keys, joins the hub at once, sets the box up (a few minutes: the release is about 500 MB) and ends:
+machine's own keys, joins the hub at once, sets the box up (a few minutes: the release is about 500 MB), then tunes the
+radio stick, saying each step: `1. Found your radio`, `2. Finding the tower`, `3. Receiving` with the messages a
+second it decodes, or that it waits for FirstRelay to name the county (it then tunes itself). It ends:
 
 ```text
   Joined as <box name>.
@@ -171,13 +174,21 @@ Nothing pages until then, and nothing on this machine needs doing meanwhile.
 
 ## 4. After FirstRelay classifies it
 
-Within a minute of FirstRelay classifying the box, it takes its county's keys and starts its pager by itself. Check:
+Within a minute of FirstRelay classifying the box, it takes its county's keys, starts its pager and, if the install could
+not yet, tunes its radio stick, all by itself. Check:
 
 ```sh
 systemctl is-active firstrelay-pager.service
 ```
 
-Expect `active`. `inactive`: FirstRelay has not classified it yet; check again later.
+Expect `active`. `inactive`: FirstRelay has not classified it yet; check again later. The tuning's steps, as the
+install prints them:
+
+```sh
+sudo journalctl -u firstrelay-receiver.service -o cat
+```
+
+It ends `3. Receiving` and a rate, or says what to fix, then the line to run again (`sudo env -C /usr/local/lib/firstrelay ./node apps/host/src/box-receiver.ts setup`).
 
 **Only on a machine running trunk-recorder:** the box hears the county's paging talkgroup from trunk-recorder, which must
 stream it to the box. Find trunk-recorder's `config.json` (the file its `--config` names, else the `config.json` in
@@ -188,10 +199,11 @@ sudo env -C /usr/local/lib/firstrelay ./node tools/box-feed.ts merge <the full p
 ```
 
 It reads the box's pager config (`/etc/firstrelay/pager.json`, which you never print), turns trunk-recorder's audio streaming on and
-adds one stream of that talkgroup to the box on this machine (`127.0.0.1`); every other setting stays, and the file as
-it was is kept beside it as `config.json.bak`. It prints that the file now streams the talkgroup, or that it already did.
-Then restart trunk-recorder the way it runs here (`sudo systemctl restart trunk-recorder` for its systemd unit). Its call
-uploads to FirstRelay are not set up yet: add nothing else to its config.
+adds one stream of that talkgroup to the box on this machine (`127.0.0.1`), logs its decode rate, and enables a keepalive
+that tells the box that rate; every other setting stays, and the file as it was is kept beside it as
+`config.json.bak`. It prints that the file now streams the talkgroup, or that it already did. Then restart
+trunk-recorder the way it runs here (`sudo systemctl restart trunk-recorder` for its systemd unit). Its call uploads to
+FirstRelay are not set up yet: add nothing else to its config.
 
 Then tell the person: FirstRelay sends a test page to their phone to prove the whole path; that page reaching the phone
 is the real check.

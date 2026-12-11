@@ -49,6 +49,8 @@ The box's pager, `/etc/firstrelay/pager.json`. JSON Schema: [schema/pager-config
 | `decoder.feeds[].receiver.simplestream.port` | integer (≥ 1024, ≤ 65535) | yes |
 | `decoder.feeds[].receiver.simplestream.from` | string matching `^((25[0-5]\|2[0-4][0-9]\|1?[0-9]?[0-9])\.){3}(25[0-5]\|2[0-4][0-9]\|1?[0-9]?[0-9])$` | yes |
 | `decoder.feeds[].receiver.simplestream.tg` | integer (≥ 1) | yes |
+| `decoder.feeds[].receiver.simplestream.modulation` | `"fsk4"` or `"qpsk"` | no |
+| `decoder.feeds[].receiver.simplestream.gain_db` | number (≥ 0, ≤ 50) | no |
 | `decoder.feeds[].receiver.rtp_opus` | object | yes |
 | `decoder.feeds[].receiver.rtp_opus.host` | string matching `^((25[0-5]\|2[0-4][0-9]\|1?[0-9]?[0-9])\.){3}(25[0-5]\|2[0-4][0-9]\|1?[0-9]?[0-9])$` | yes |
 | `decoder.feeds[].receiver.rtp_opus.port` | integer (≥ 1024, ≤ 65535) | yes |

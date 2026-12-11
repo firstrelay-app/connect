@@ -20,9 +20,16 @@ Debian 12 or 13 or Ubuntu 22.04 or 24.04, amd64 or arm64, with systemd, curl, su
 
 ## Join
 
-```sh
-curl -fsSL https://app.firstrelay.app/join | sh -s -- --as box
-```
+1. **Plug in** an RTL-SDR radio stick, straight into the machine, its antenna up high or at a window.
+2. **Run one line:**
+
+   ```sh
+   curl -fsSL https://app.firstrelay.app/join | sh -s -- --as box
+   ```
+
+3. **Pick your county:** the line on your county's page on the FirstRelay site carries it. Without it, FirstRelay names
+   the county when it checks the box.
+4. **It tunes itself,** saying each step: found your radio, finding the tower, receiving at N messages a second.
 
 The hub serves [install.sh](install.sh) with two lines filled: `HUB` (its own address) and `HUB_SPKI` (the public half
 of the key the hub signs its answers with; install.sh checks every answer against it). Everything else is this file, byte

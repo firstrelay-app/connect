@@ -19,7 +19,10 @@
 # commit the release signers signed; its images are pulled by digest through a proxy on this machine's loopback (Docker
 # trusts a loopback registry as it is: its config is never edited and it is never restarted), and its tree is unpacked.
 # The release's own installer then makes the encrypted state disk (its recovery key sealed to FirstRelay's offline key)
-# and installs the units. The machine waits in intake, paging nobody, until FirstRelay classifies it to its county.
+# and installs the units. Last, the receiver step finds the radio stick and asks the hub how to tune it for the county
+# the line named (`?c=`): on a trunked radio system it measures which tower it hears best, runs trunk-recorder on it
+# and says how many control-channel messages a second it decodes; it can be run again alone, as it says. The machine
+# waits in intake, paging nobody, until FirstRelay classifies it to its county.
 set -eu
 ETC=/etc/firstrelay
 RUN=/run/firstrelay
@@ -98,6 +101,7 @@ cards=$(find /proc/asound -maxdepth 1 -name 'card[0-9]*' 2>/dev/null | wc -l | t
 dongles=$(cat /sys/bus/usb/devices/*/product 2>/dev/null | grep -Eci 'rtl28|airspy|hackrf|sdrplay' || true)
 [ "$cards" -le 99 ] || cards=99
 [ "$dongles" -le 99 ] || dongles=99
+if [ "$dongles" -gt 0 ]; then echo "found your radio stick"; else echo "no radio stick plugged in: the install goes on, and its last step looks again"; fi
 lan=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 host=$(hostname | tr A-Z a-z | tr -c 'a-z0-9\n-' - | cut -c1-32 | sed 's/-*$//')
 [ -n "$as" ] || as=box
@@ -107,8 +111,9 @@ export DEBIAN_FRONTEND=noninteractive
 packages='openssl curl wireguard-tools'
 if [ "$as" = box ]; then
   # git and openssh-client: the release is taken only from a commit the release signers signed (ssh signatures); jq
-  # reads the hub's plan; cryptsetup, clevis and e2fsprogs make the encrypted state disk.
-  packages="$packages jq git openssh-client cryptsetup-bin clevis clevis-luks e2fsprogs"
+  # reads the hub's plan; cryptsetup, clevis and e2fsprogs make the encrypted state disk; rtl-sdr's rtl_test checks an
+  # RTL-SDR stick (the pager's image carries its own rtl_fm).
+  packages="$packages jq git openssh-client cryptsetup-bin clevis clevis-luks e2fsprogs rtl-sdr"
   command -v docker >/dev/null || packages="$packages docker.io"
   # A TPM unlocks the state disk through systemd-cryptenroll, which loads these.
   # Debian 13 renamed them for 64-bit time (t64).
@@ -128,6 +133,13 @@ if [ "$as" = box ]; then
     truncate -s 4G "$disk"
   fi
   if cryptsetup isLuks "$disk"; then die "$disk is already encrypted: an install never wipes a box"; fi
+  # An RTL-SDR stick on the paging channel: its DVB-T driver kept off (and unloaded) so rtl_fm can claim it, and the stick
+  # given to the audio group, as the sound cards already are, which the pager's container joins.
+  mkdir -p /etc/modprobe.d /etc/udev/rules.d
+  echo 'blacklist dvb_usb_rtl28xxu' > /etc/modprobe.d/firstrelay-receiver.conf
+  if grep -qs '^dvb_usb_rtl28xxu ' /proc/modules; then rmmod dvb_usb_rtl28xxu; fi
+  echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2832|2838", GROUP="audio", MODE="0660"' > /etc/udev/rules.d/60-firstrelay-receiver.rules
+  if [ -S /run/udev/control ]; then udevadm control --reload; udevadm trigger --subsystem-match=usb; fi
 fi
 
 umask 077
@@ -226,6 +238,9 @@ if [ "$as" = box ]; then
   cp "$RUN/plan.json" "$ETC/plan.json"
   echo "installing the box"
   "$TREE/node" "$TREE/apps/host/src/site-install.ts" "$disk" "$HUB_SPKI"
+  echo "setting up the receiver"
+  "$TREE/node" "$TREE/apps/host/src/box-receiver.ts" setup \
+    || die "joined as $source, but the receiver is not set up yet (above); once fixed: sudo $TREE/node $TREE/apps/host/src/box-receiver.ts setup"
 fi
 printf '\n  Joined as %s.\n\nThis %s waits in intake: it pages nobody until FirstRelay classifies it to its county.\n' "$source" "$as"
 }

@@ -259,6 +259,23 @@
                           "tg": {
                             "type": "integer",
                             "minimum": 1
+                          },
+                          "modulation": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "fsk4"
+                              },
+                              {
+                                "type": "string",
+                                "const": "qpsk"
+                              }
+                            ]
+                          },
+                          "gain_db": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 50
                           }
                         },
                         "additionalProperties": false

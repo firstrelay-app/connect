@@ -107,3 +107,4 @@ What install.sh posts to the hub (`POST /join`): every field it sends about this
 | `wg_key` | string matching `^[A-Za-z0-9_-]{43}$` | yes |
 | `seal_key` | string matching `^[A-Za-z0-9_-]{43}$` | no |
 | `box_spki` | string matching `^MCowBQYDK2VwAyEA[A-Za-z0-9_-]{43}$` | no |
+| `code` | string matching `^[A-Za-z0-9_-]{43}$` | no |

@@ -90,6 +90,10 @@
     "box_spki": {
       "type": "string",
       "pattern": "^MCowBQYDK2VwAyEA[A-Za-z0-9_-]{43}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
     }
   },
   "additionalProperties": false

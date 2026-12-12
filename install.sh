@@ -27,8 +27,8 @@
 # and installs the units. Last, the receiver step finds the radio stick and asks the hub how to tune it for the county
 # the line named (`?c=`): on a trunked radio system it measures which tower it hears best, runs trunk-recorder on it
 # and says how many control-channel messages a second it decodes; it can be run again alone, as it says. The machine
-# waits in intake, paging nobody, until FirstRelay classifies it to its county; a line FirstRelay gave for one county
-# carries its join code (`--code`, one use, a week), and the hub classifies the machine there as it joins.
+# waits in intake, paging nobody, until its receiver hears the county the line named; then the hub adds it to that county
+# as a supplier, still paging nobody until FirstRelay trusts it.
 set -eu
 ETC=/etc/firstrelay
 RUN=/run/firstrelay
@@ -43,7 +43,7 @@ HUB=''
 HUB_SPKI=''
 
 die() { echo "install: $*" >&2; exit 1; }
-usage() { die "usage: curl -fsSL <hub>/join | sh [-s -- [--as box|feeder] [--disk <disk or file>] [--trunk-log <file>] [--code <join code>]]"; }
+usage() { die "usage: curl -fsSL <hub>/join | sh [-s -- [--as box|feeder] [--disk <disk or file>] [--trunk-log <file>]]"; }
 
 # $1's bytes carry the hub's signature (base64 DER, in the headers file $2), checked against the key this script came with.
 signed() {
@@ -102,7 +102,7 @@ mac_release() {
 main() {
 [ -n "$HUB" ] && [ -n "$HUB_SPKI" ] || die "this copy names no hub: run curl -fsSL <hub>/join | sh"
 case $HUB in https://*) ;; *) die "the hub $HUB is not https: refused" ;; esac
-as='' disk=/var/lib/firstrelay-state.img trunk_log='' code=''
+as='' disk=/var/lib/firstrelay-state.img trunk_log=''
 for a in "$@"; do printf %s "$a" | grep -Eqx '[A-Za-z0-9/._-]+' || usage; done
 args="$*"
 while [ $# -gt 0 ]; do
@@ -110,7 +110,6 @@ while [ $# -gt 0 ]; do
     --as) [ $# -ge 2 ] && { [ "$2" = box ] || [ "$2" = feeder ]; } || usage; as=$2; shift 2 ;;
     --disk) [ $# -ge 2 ] || usage; disk=$2; shift 2 ;;
     --trunk-log) [ $# -ge 2 ] || usage; trunk_log=$2; shift 2 ;;
-    --code) [ $# -ge 2 ] && printf %s "$2" | grep -Eqx '[A-Za-z0-9_-]{43}' || usage; code=$2; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -256,9 +255,10 @@ if [ "$as" = box ]; then
 fi
 gear="{\"arch\":\"$arch\",\"pi\":$pi${lan:+,\"lan\":\"$lan\"},\"trunk_recorder\":$tr,\"sdrtrunk\":$sdrt,\"sound_cards\":$cards,\"sdr_dongles\":$dongles}"
 status=$(curl -sS --proto =https -D "$RUN/headers" -o "$RUN/bundle.json" -w '%{http_code}' -X POST -H 'content-type: application/json' \
-  --data "{\"v\":2,\"host\":\"${host:-machine}\",\"role\":\"$as\",\"gear\":$gear,\"wg_key\":\"$wg_key\"$keys${code:+,\"code\":\"$code\"}}" "$HUB/join") || die "the hub at $HUB did not answer"
+  --data "{\"v\":2,\"host\":\"${host:-machine}\",\"role\":\"$as\",\"gear\":$gear,\"wg_key\":\"$wg_key\"$keys}" "$HUB/join") || die "the hub at $HUB did not answer"
 case $status in
   200) ;;
+  403) die "FirstRelay has banned this machine, so it cannot join: nothing was changed" ;;
   409) die "these keys already joined: nothing was changed" ;;
   429) die "the hub takes no more joins from here for now: run this again in $(sed -n 's/.*"retry_after_s":\([0-9]*\).*/\1/p' "$RUN/bundle.json") seconds" ;;
   *) die "the hub refused the join ($status): $(cat "$RUN/bundle.json")" ;;
@@ -271,11 +271,8 @@ address=$(field '"role":"[a-z]*","address":"\([^"]*\)"' '10\.10\.[0-9]{1,3}\.[0-
 hub_address=$(field '"hub":{"address":"\([^"]*\)"' '10\.10\.[0-9]{1,3}\.[0-9]{1,3}' 'hub address')
 hub_key=$(field '"wg_key":"\([^"]*\)"' '[A-Za-z0-9_-]{43}' 'hub key' | tr -- '-_' '+/')
 endpoint=$(field '"endpoint":"\([^"]*\)"' '[A-Za-z0-9.-]+:[0-9]{1,5}' endpoint)
-county=$(sed -n 's/.*"county":"\([0-9]\{5\}\)".*/\1/p' "$RUN/bundle.json")
 
-if [ -n "$county" ]; then echo "joined as $source, added to county $county by its join code: bringing up the tunnel"
-elif [ -n "$code" ]; then echo "joined as $source; the join code was not taken (used, past its week, or the county is full), so it waits for FirstRelay to add it: bringing up the tunnel"
-else echo "joined as $source: bringing up the tunnel"; fi
+echo "joined as $source: bringing up the tunnel"
 mkdir -p /etc/wireguard
 {
   printf '[Interface]\nPrivateKey = %s\nAddress = %s/32\n\n' "$(cat "$ETC/wg.key")" "$address"

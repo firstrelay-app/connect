@@ -231,7 +231,8 @@ install.sh stops with one line on stderr starting `install:`. Every one it can p
 | `this copy names no hub` | You ran this repo's install.sh | Run the 2.2 line: the hub serves the copy that names it. |
 | `the hub … is not https: refused` | A copy naming a hub over plain HTTP | Run the 2.2 line as written. |
 | `run this as root` | Not root and no sudo | 2.1. |
-| `FirstRelay's radio box runs on Linux … This is a Mac …` or `… This machine runs …` | Not a Linux computer; nothing was installed | Run the 2.2 line on the Linux computer the scanner plugs into. |
+| `FirstRelay's radio box runs on Linux … or a Mac. This machine runs …` | Neither Linux nor macOS; nothing was installed | Run the 2.2 line on the Linux computer the scanner plugs into. |
+| `this Mac …`, `turn FileVault on first …`, `a Mac box hears through your own trunk-recorder …` | A Mac that cannot be a box yet; nothing was installed | Do what it says (Apple silicon, FileVault on, the `brew install` it names, `--trunk-log` naming the running trunk-recorder's log), then run again. |
 | `this machine runs …; FirstRelay installs on …` | An unsupported system | Check 1.1. |
 | `this machine is …; FirstRelay runs on amd64 or arm64` | An unsupported processor | Check 1.2. |
 | `this machine already joined …` or `these keys already joined` | This machine was installed before; nothing was changed | Run section 3; if a check fails, email hello@firstrelay.app. |

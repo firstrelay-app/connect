@@ -4,6 +4,11 @@
 #   curl -fsSL <hub>/join | sh
 # It is published whole in github.com/firstrelay-app/connect, so these comments cite no internal decision numbers.
 # The hub serving it writes its https address into HUB and its signing key's public half into HUB_SPKI below (GET /join).
+# A Mac with Apple silicon and FileVault on joins as a box too, beside its owner's own trunk-recorder, named by its log:
+#   curl -fsSL <hub>/join | sh -s -- --trunk-log /path/to/trunk-recorder.log
+# It installs nothing from Homebrew itself (it names what is missing), keeps its keys on the FileVault disk rather than a
+# LUKS one, runs the box under launchd rather than systemd, and takes the release from the pager image's layers over the
+# tunnel rather than through Docker.
 # It checks the system first (Linux, its os-release, its architecture: none needs root, so a wrong machine is refused
 # before any password is asked), reruns itself through sudo when not root, looks at the machine (its architecture, a Pi,
 # trunk-recorder, SDRTrunk, sound cards, SDR dongles, its LAN address) for the owner to see, and joins as a box unless
@@ -28,15 +33,16 @@ ETC=/etc/firstrelay
 RUN=/run/firstrelay
 TREE=/usr/local/lib/firstrelay
 OS_RELEASE=/etc/os-release
-# The intake listener's port and the loopback registry proxy's on the box.
+# The intake listener's port and the loopback registry proxy's on the box; the hub's registry's on the intake network.
 INTAKE_PORT=8784
 PROXY=127.0.0.1:58500
+REGISTRY_PORT=5000
 
 HUB=''
 HUB_SPKI=''
 
 die() { echo "install: $*" >&2; exit 1; }
-usage() { die "usage: curl -fsSL <hub>/join | sh [-s -- [--as box|feeder] [--disk <disk or file>]]"; }
+usage() { die "usage: curl -fsSL <hub>/join | sh [-s -- [--as box|feeder] [--disk <disk or file>] [--trunk-log <file>]]"; }
 
 # $1's bytes carry the hub's signature (base64 DER, in the headers file $2), checked against the key this script came with.
 signed() {
@@ -48,29 +54,94 @@ signed() {
     || die "the hub's answer does not carry the hub's signature: stop, and tell FirstRelay"
 }
 
+# A Mac's release, from the pager image's layers on the hub's registry over the tunnel (it has no Docker): mac_stage
+# fetches the manifest and each layer by digest, checks each, and unpacks the tree and the Mac's decoder; mac_release
+# puts them in place.
+mac_get() {
+  curl -sSf -m 900 -H 'accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+    -o "$_to.new/.get/$3" "http://$_reg/v2/$_name/$1/$2" || return 1
+  [ "sha256:$(shasum -a 256 "$_to.new/.get/$3" | cut -d ' ' -f 1)" = "$2" ] || { echo "$_reg $1 $2 does not match its digest" >&2; return 1; }
+}
+mac_stage() {
+  _to=$2 _reg=${1%%/*} _name=${1#*/}
+  _name=${_name%@*}
+  [ ! -d "$_to" ] || return 0
+  rm -rf "$_to.new"
+  mkdir -p "$_to.new/.get"
+  mac_get manifests "${1##*@}" m || return 1
+  _sub=$(jq -r 'if .manifests then ([.manifests[] | select(.platform.os == "linux")][0].digest // "none") else "" end' "$_to.new/.get/m")
+  [ "$_sub" != none ] || { echo "$1 holds no linux image" >&2; return 1; }
+  if [ -n "$_sub" ]; then mac_get manifests "$_sub" m || return 1; fi
+  for _l in $(jq -r '.layers[].digest' "$_to.new/.get/m"); do
+    mac_get blobs "$_l" l || return 1
+    _list=$(tar -tf "$_to.new/.get/l") || return 1
+    _inc=''
+    for _p in srv/firstrelay opt/firstrelay; do
+      if printf '%s\n' "$_list" | grep -Eq "^(\./)?$_p(/|\$)"; then _inc="$_inc --include $_p"; fi
+    done
+    if [ -n "$_inc" ]; then tar -xf "$_to.new/.get/l" -C "$_to.new" --no-same-owner $_inc || return 1; fi
+    if [ -n "$(find "$_to.new/srv" "$_to.new/opt" -name '.wh..wh..opq' 2>/dev/null)" ]; then echo "$1 has an opaque whiteout" >&2; return 1; fi
+    for _w in $(find "$_to.new/srv" "$_to.new/opt" -name '.wh.*' 2>/dev/null); do rm -rf "${_w%/*}/${_w##*/.wh.}" "$_w"; done
+  done
+  rm -rf "$_to.new/.get"
+  [ -f "$_to.new/srv/firstrelay/package.json" ] && [ -x "$_to.new/opt/firstrelay/decoder-darwin-arm64" ] \
+    || { echo "$1 carries no release tree or no darwin-arm64 decoder" >&2; return 1; }
+  ln -s /etc/firstrelay/node "$_to.new/srv/firstrelay/node"
+  mv "$_to.new" "$_to"
+}
+mac_release() {
+  mkdir -p /usr/local/lib /opt/firstrelay || return 1
+  ln -sfn "$1/srv/firstrelay" /usr/local/lib/firstrelay.new || return 1
+  mv -fh /usr/local/lib/firstrelay.new /usr/local/lib/firstrelay || return 1
+  ln -sfn "$1/opt/firstrelay/decoder-darwin-arm64" /opt/firstrelay/decoder.new || return 1
+  mv -fh /opt/firstrelay/decoder.new /opt/firstrelay/decoder
+}
+
 # Everything runs from main, so a download cut short runs nothing.
 main() {
 [ -n "$HUB" ] && [ -n "$HUB_SPKI" ] || die "this copy names no hub: run curl -fsSL <hub>/join | sh"
 case $HUB in https://*) ;; *) die "the hub $HUB is not https: refused" ;; esac
-as='' disk=/var/lib/firstrelay-state.img
+as='' disk=/var/lib/firstrelay-state.img trunk_log=''
 for a in "$@"; do printf %s "$a" | grep -Eqx '[A-Za-z0-9/._-]+' || usage; done
 args="$*"
 while [ $# -gt 0 ]; do
   case $1 in
     --as) [ $# -ge 2 ] && { [ "$2" = box ] || [ "$2" = feeder ]; } || usage; as=$2; shift 2 ;;
     --disk) [ $# -ge 2 ] || usage; disk=$2; shift 2 ;;
+    --trunk-log) [ $# -ge 2 ] || usage; trunk_log=$2; shift 2 ;;
     *) usage ;;
   esac
 done
 
 # The system, checked before sudo: none of it needs root.
 kernel=$(uname -s)
-linux="FirstRelay's radio box runs on Linux (Debian 12/13 or Ubuntu 22.04/24.04)"
 case $kernel in
-  Linux) ;;
-  Darwin) die "$linux. This is a Mac: run it on the Linux computer the scanner plugs into." ;;
-  *) die "$linux. This machine runs $kernel: run it on the Linux computer the scanner plugs into." ;;
+  Linux) mac=false ;;
+  Darwin) mac=true ;;
+  *) die "FirstRelay's radio box runs on Linux (Debian 12/13 or Ubuntu 22.04/24.04) or a Mac. This machine runs $kernel." ;;
 esac
+if [ "$mac" = true ]; then
+  # A Mac joins as a box beside its owner's own trunk-recorder, on Homebrew's tools (Apple's openssl has no Ed25519),
+  # its keys and state on FileVault's disk; it installs no package itself. /run is read-only on macOS.
+  RUN=/var/run/firstrelay
+  PATH=/opt/homebrew/bin:/opt/homebrew/sbin:$PATH
+  export PATH
+  [ "$as" != feeder ] || die "a Mac joins as a box only"
+  arch=$(uname -m)
+  [ "$arch" = arm64 ] || die "this Mac is $arch; FirstRelay's Mac box runs on Apple silicon (arm64)"
+  [ "$(fdesetup status)" = 'FileVault is On.' ] \
+    || die "turn FileVault on first (System Settings, Privacy & Security, FileVault): a Mac box keeps its keys on the encrypted disk"
+  case $trunk_log in
+    /*) [ -f "$trunk_log" ] || die "$trunk_log is not a file: name your trunk-recorder's log with --trunk-log" ;;
+    *) die "a Mac box hears through your own trunk-recorder: name its log file, curl -fsSL <hub>/join | sh -s -- --trunk-log /path/to/its.log" ;;
+  esac
+  for t in node:node@22 wg:wireguard-tools wg-quick:wireguard-tools socat:socat ffmpeg:ffmpeg rtl_test:librtlsdr jq:jq git:git; do
+    command -v "${t%%:*}" >/dev/null || die "this Mac has no ${t%%:*}: brew install ${t#*:}, then run this again"
+  done
+  node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)' \
+    || die "this Mac's node is $(node --version): FirstRelay needs 22.18 or later (brew install node@22)"
+  openssl genpkey -algorithm ED25519 >/dev/null 2>&1 || die "this Mac's openssl has no Ed25519 (Apple's is LibreSSL): brew install openssl"
+else
 [ -r "$OS_RELEASE" ] || die "this machine runs a Linux with no $OS_RELEASE; FirstRelay installs on Debian 12 or 13, or Ubuntu 22.04 or 24.04"
 # shellcheck disable=SC1090
 . "$OS_RELEASE"
@@ -83,10 +154,14 @@ case "${ID:-} ${VERSION_ID:-}" in
 esac
 arch=$(dpkg --print-architecture)
 case $arch in amd64 | arm64) ;; *) die "this machine is $arch; FirstRelay runs on amd64 or arm64" ;; esac
+fi
 
 if [ "$(id -u)" != 0 ]; then
   command -v sudo >/dev/null || die "run this as root"
   echo "FirstRelay installs as root: sudo may ask for this machine's password"
+  # A Mac's root keeps the PATH its tools were found on (a keg-only node@22 is on no other).
+  # shellcheck disable=SC2086
+  if [ "$mac" = true ]; then exec sudo env "PATH=$PATH" sh -c "curl -fsSL --proto =https '$HUB/join' | sh -s -- $args"; fi
   # shellcheck disable=SC2086
   exec sudo sh -c "curl -fsSL --proto =https '$HUB/join' | sh -s -- $args"
 fi
@@ -94,18 +169,31 @@ fi
 
 # What the machine is: shown to the owner on its intake row.
 pi=false tr=false sdrt=false
+if [ "$mac" = true ]; then
+  tr=true
+  ls -d /Applications/sdr-trunk* >/dev/null 2>&1 && sdrt=true
+  cards=0
+  dongles=$(ioreg -p IOUSB -l -w0 | grep '"USB Product Name"' | grep -Eci 'rtl28|airspy|hackrf|sdrplay' || true)
+else
 grep -qs 'Raspberry Pi' /proc/device-tree/model && pi=true
 { command -v trunk-recorder || [ -d /etc/trunk-recorder ] || systemctl list-unit-files 'trunk-recorder*' | grep -q trunk-recorder; } >/dev/null 2>&1 && tr=true
 ls -d /opt/sdrtrunk* /root/SDRTrunk /home/*/SDRTrunk >/dev/null 2>&1 && sdrt=true
 cards=$(find /proc/asound -maxdepth 1 -name 'card[0-9]*' 2>/dev/null | wc -l | tr -d ' ')
 dongles=$(cat /sys/bus/usb/devices/*/product 2>/dev/null | grep -Eci 'rtl28|airspy|hackrf|sdrplay' || true)
+fi
 [ "$cards" -le 99 ] || cards=99
 [ "$dongles" -le 99 ] || dongles=99
 if [ "$dongles" -gt 0 ]; then echo "found your radio stick"; else echo "no radio stick plugged in: the install goes on, and its last step looks again"; fi
+if [ "$mac" = true ]; then
+  lan=$(ipconfig getifaddr "$(route -n get 1.1.1.1 2>/dev/null | sed -n 's/.*interface: //p')" 2>/dev/null || true)
+  host=$(hostname -s | tr A-Z a-z | tr -c 'a-z0-9\n-' - | cut -c1-32 | sed 's/-*$//')
+else
 lan=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 host=$(hostname | tr A-Z a-z | tr -c 'a-z0-9\n-' - | cut -c1-32 | sed 's/-*$//')
+fi
 [ -n "$as" ] || as=box
 
+if [ "$mac" = false ]; then
 echo "installing the packages a $as needs"
 export DEBIAN_FRONTEND=noninteractive
 packages='openssl curl wireguard-tools'
@@ -141,6 +229,7 @@ if [ "$as" = box ]; then
   echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2832|2838", GROUP="audio", MODE="0660"' > /etc/udev/rules.d/60-firstrelay-receiver.rules
   if [ -S /run/udev/control ]; then udevadm control --reload; udevadm trigger --subsystem-match=usb; fi
 fi
+fi
 
 umask 077
 # $ETC is 755, each secret in it 600: the pager runs as its own user in a container mounting $ETC, so it must traverse it.
@@ -148,7 +237,8 @@ mkdir -p "$RUN"
 install -d -m 755 "$ETC"
 # The proxy's units exist only once the plan is taken; under `set -e` a failed stop here would end the shell with its own
 # status, in place of the one the install exits with, and leave $RUN behind.
-trap 'systemctl stop -q fr-install-registry.socket fr-install-registry.service 2>/dev/null || :; rm -rf "$RUN"' EXIT
+if [ "$mac" = true ]; then trap 'rm -rf "$RUN"' EXIT
+else trap 'systemctl stop -q fr-install-registry.socket fr-install-registry.service 2>/dev/null || :; rm -rf "$RUN"' EXIT; fi
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 wg genkey > "$ETC/wg.key"
 wg_key=$(wg pubkey < "$ETC/wg.key" | tr '+/' '-_' | tr -d '=')
@@ -181,12 +271,17 @@ hub_key=$(field '"wg_key":"\([^"]*\)"' '[A-Za-z0-9_-]{43}' 'hub key' | tr -- '-_
 endpoint=$(field '"endpoint":"\([^"]*\)"' '[A-Za-z0-9.-]+:[0-9]{1,5}' endpoint)
 
 echo "joined as $source: bringing up the tunnel"
+mkdir -p /etc/wireguard
 {
   printf '[Interface]\nPrivateKey = %s\nAddress = %s/32\n\n' "$(cat "$ETC/wg.key")" "$address"
   printf '[Peer]\nPublicKey = %s=\nEndpoint = %s\nAllowedIPs = %s/32\nPersistentKeepalive = 25\n' "$hub_key" "$endpoint" "$hub_address"
 } > /etc/wireguard/fr-intake.conf
 cp "$RUN/bundle.json" "$ETC/joined.json"
-systemctl enable -q --now wg-quick@fr-intake.service || die "the intake tunnel did not come up (systemctl status wg-quick@fr-intake)"
+if [ "$mac" = true ]; then
+  wg-quick up /etc/wireguard/fr-intake.conf || die "the intake tunnel did not come up (sudo wg-quick up /etc/wireguard/fr-intake.conf says why)"
+else
+  systemctl enable -q --now wg-quick@fr-intake.service || die "the intake tunnel did not come up (systemctl status wg-quick@fr-intake)"
+fi
 
 if [ "$as" = box ]; then
   intake="http://$hub_address:$INTAKE_PORT"
@@ -215,6 +310,20 @@ if [ "$as" = box ]; then
     case $ref in "$registry"/*) ref="$PROXY/${ref#"$registry"/}" ;; esac
     echo "$ref"
   }
+  if [ "$mac" = true ]; then
+    # A Mac has no Docker: the pager image's tree and the Mac's decoder from its layers, over the tunnel.
+    ref=$(jq -er ".images.pager" "$RUN/pointer.json" | grep -Ex '[A-Za-z0-9./:_-]+@sha256:[0-9a-f]{64}') || die "the release names no pager image"
+    case $ref in "$registry"/*) ref="$hub_address:$REGISTRY_PORT/${ref#"$registry"/}" ;; *) die "the release's pager image $ref is not on the hub's registry" ;; esac
+    stage=/var/db/firstrelay/release/$(printf %s "${ref##*@sha256:}" | cut -c1-16)
+    mkdir -p /var/db/firstrelay/release
+    ln -sfn "$(command -v node)" "$ETC/node"
+    mac_stage "$ref" "$stage" || die "the release's image $ref did not come over the tunnel"
+    mac_release "$stage" || die "the release's tree did not go in place"
+    printf '%s\n' "$trunk_log" > "$ETC/trunk-log"
+    cp "$RUN/plan.json" "$ETC/plan.json"
+    echo "installing the box"
+    "$TREE/node" "$TREE/apps/host/src/site-install.ts" - "$HUB_SPKI"
+  else
   pager=$(image pager)
   bridge=$(image bridge)
   for ref in "$pager" "$bridge"; do
@@ -238,6 +347,7 @@ if [ "$as" = box ]; then
   cp "$RUN/plan.json" "$ETC/plan.json"
   echo "installing the box"
   "$TREE/node" "$TREE/apps/host/src/site-install.ts" "$disk" "$HUB_SPKI"
+  fi
   echo "setting up the receiver"
   "$TREE/node" "$TREE/apps/host/src/box-receiver.ts" setup \
     || die "joined as $source, but the receiver is not set up yet (above); once fixed: sudo $TREE/node $TREE/apps/host/src/box-receiver.ts setup"

@@ -30,91 +30,53 @@
     "sources": {
       "type": "array",
       "items": {
-        "anyOf": [
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "kind",
-              "dir",
-              "captured_err_ms"
-            ],
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9-]{1,40}$"
-              },
-              "kind": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "const": "cc_jsonl"
-                  },
-                  {
-                    "type": "string",
-                    "const": "clip_drop"
-                  },
-                  {
-                    "type": "string",
-                    "const": "scripted_details"
-                  },
-                  {
-                    "type": "string",
-                    "const": "ttd_drop"
-                  }
-                ]
-              },
-              "dir": {
-                "type": "string",
-                "minLength": 1
-              },
-              "captured_err_ms": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3600000
-              },
-              "map_file": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "additionalProperties": false
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "dir",
+          "captured_err_ms"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$"
           },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "kind",
-              "feed",
-              "key_file",
-              "captured_err_ms"
-            ],
-            "properties": {
-              "id": {
+          "kind": {
+            "anyOf": [
+              {
                 "type": "string",
-                "pattern": "^[a-z0-9-]{1,40}$"
+                "const": "cc_jsonl"
               },
-              "kind": {
+              {
                 "type": "string",
-                "const": "call_upload"
+                "const": "clip_drop"
               },
-              "feed": {
+              {
                 "type": "string",
-                "pattern": "^[a-z0-9-]{1,32}$"
+                "const": "scripted_details"
               },
-              "key_file": {
+              {
                 "type": "string",
-                "minLength": 1
-              },
-              "captured_err_ms": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3600000
+                "const": "ttd_drop"
               }
-            },
-            "additionalProperties": false
+            ]
+          },
+          "dir": {
+            "type": "string",
+            "minLength": 1
+          },
+          "captured_err_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600000
+          },
+          "map_file": {
+            "type": "string",
+            "minLength": 1
           }
-        ]
+        },
+        "additionalProperties": false
       },
       "minItems": 1
     },
@@ -156,25 +118,6 @@
     "county_key_id": {
       "type": "string",
       "pattern": "^[a-z0-9-]{1,32}$"
-    },
-    "call_upload": {
-      "type": "object",
-      "required": [
-        "host",
-        "port"
-      ],
-      "properties": {
-        "host": {
-          "type": "string",
-          "minLength": 1
-        },
-        "port": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 65535
-        }
-      },
-      "additionalProperties": false
     }
   },
   "additionalProperties": false

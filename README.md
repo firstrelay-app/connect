@@ -38,7 +38,7 @@ for byte. Read it, or download it and run it with `sh`.
 It makes this machine's own keys (their private halves never leave it), sends the hub the facts in
 [docs/config.md](docs/config.md#join-ask), joins at once and installs the box, which then waits: it pages nobody until a
 person at FirstRelay classifies it to its county. It then takes its county's keys and starts paging by itself; on a
-machine running trunk-recorder, one command streams the paging talkgroup to it
+machine running trunk-recorder, one command streams its talkgroups to the box on that machine alone
 ([AGENTS.md](AGENTS.md#4-after-firstrelay-classifies-it)). [AGENTS.md](AGENTS.md#3-verify) says how to check it runs, how
 updates work and what each error means.
 

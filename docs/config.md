@@ -64,17 +64,12 @@ The box's bridge, `/etc/firstrelay/bridge.json`, when the box serves call upload
 | --- | --- | --- |
 | `fr_mode` | `"dev"` or `"prod"` | yes |
 | `county_file` | string | yes |
-| `sources` | array of object or object | yes |
+| `sources` | array of object | yes |
 | `sources[].id` | string matching `^[a-z0-9-]{1,40}$` | yes |
 | `sources[].kind` | `"cc_jsonl"` or `"clip_drop"` or `"scripted_details"` or `"ttd_drop"` | yes |
 | `sources[].dir` | string | yes |
 | `sources[].captured_err_ms` | integer (≥ 0, ≤ 3600000) | yes |
 | `sources[].map_file` | string | no |
-| `sources[].id` | string matching `^[a-z0-9-]{1,40}$` | yes |
-| `sources[].kind` | `"call_upload"` | yes |
-| `sources[].feed` | string matching `^[a-z0-9-]{1,32}$` | yes |
-| `sources[].key_file` | string | yes |
-| `sources[].captured_err_ms` | integer (≥ 0, ≤ 3600000) | yes |
 | `state_dir` | string | yes |
 | `box` | string matching `^[a-z0-9-]{1,32}$` | yes |
 | `keys_file` | string | yes |
@@ -83,9 +78,6 @@ The box's bridge, `/etc/firstrelay/bridge.json`, when the box serves call upload
 | `listen.host` | string | yes |
 | `listen.port` | integer (≥ 0, ≤ 65535) | yes |
 | `county_key_id` | string matching `^[a-z0-9-]{1,32}$` | no |
-| `call_upload` | object | no |
-| `call_upload.host` | string | yes |
-| `call_upload.port` | integer (≥ 0, ≤ 65535) | yes |
 
 ## Join ask
 

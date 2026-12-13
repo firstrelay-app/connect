@@ -199,9 +199,11 @@ sudo env -C /usr/local/lib/firstrelay ./node tools/box-feed.ts merge <the full p
 ```
 
 It reads the box's pager config (`/etc/firstrelay/pager.json`, which you never print), turns trunk-recorder's audio streaming on and
-adds one stream of that talkgroup to the box on this machine (`127.0.0.1`), logs its decode rate, and enables a keepalive
-that tells the box that rate; every other setting stays, and the file as it was is kept beside it as
-`config.json.bak`. It prints that the file now streams the talkgroup, or that it already did. Then restart
+adds one stream of every talkgroup it records to the box on this machine (`127.0.0.1`, never anywhere else; the box
+keeps the paging talkgroup, only counts the others' calls so it can tell a wrong talkgroup, and drops their audio at
+once), logs its decode rate, and enables a keepalive that tells the box that rate; every other setting stays, and the
+file as it was is kept beside it as `config.json.bak`. It prints that the file now streams to the box, or that it
+already did. Then restart
 trunk-recorder the way it runs here (`sudo systemctl restart trunk-recorder` for its systemd unit). Its call uploads to
 FirstRelay are not set up yet: add nothing else to its config.
 
